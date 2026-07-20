@@ -10,6 +10,7 @@ from app.config import settings
 
 GEOCODE_URL = "https://maps.googleapis.com/maps/api/geocode/json"
 ELEVATION_URL = "https://maps.googleapis.com/maps/api/elevation/json"
+PLACES_FIND_URL = "https://maps.googleapis.com/maps/api/place/findplacefromtext/json"
 
 
 class MapsServiceError(Exception):
@@ -79,4 +80,52 @@ def lookup_address(address: str) -> dict:
         "latitude": geo["latitude"],
         "longitude": geo["longitude"],
         "altitude_meters": altitude,
+    }
+
+
+def find_place(query: str) -> dict:
+    """
+    Resolve a place name or address to its center point and (when available)
+    bounding box, using the Places API "Find Place From Text" endpoint.
+    Better suited than plain geocoding for named venues like malls or
+    stadiums, since it can match on business name, not just address.
+    """
+    if not settings.google_maps_api_key:
+        raise MapsServiceError("GOOGLE_MAPS_API_KEY is not configured on the server.")
+
+    params = {
+        "input": query,
+        "inputtype": "textquery",
+        "fields": "name,formatted_address,geometry",
+        "key": settings.google_maps_api_key,
+    }
+    response = requests.get(PLACES_FIND_URL, params=params, timeout=10)
+    response.raise_for_status()
+    data = response.json()
+
+    if data.get("status") != "OK" or not data.get("candidates"):
+        raise MapsServiceError(
+            f"Place lookup failed for '{query}': {data.get('status', 'UNKNOWN_ERROR')}"
+        )
+
+    candidate = data["candidates"][0]
+    geometry = candidate.get("geometry", {})
+    location = geometry.get("location", {})
+    viewport_raw = geometry.get("viewport")
+
+    viewport = None
+    if viewport_raw:
+        viewport = {
+            "ne_lat": viewport_raw["northeast"]["lat"],
+            "ne_lng": viewport_raw["northeast"]["lng"],
+            "sw_lat": viewport_raw["southwest"]["lat"],
+            "sw_lng": viewport_raw["southwest"]["lng"],
+        }
+
+    return {
+        "name": candidate.get("name", query),
+        "formatted_address": candidate.get("formatted_address", query),
+        "latitude": location.get("lat"),
+        "longitude": location.get("lng"),
+        "viewport": viewport,
     }

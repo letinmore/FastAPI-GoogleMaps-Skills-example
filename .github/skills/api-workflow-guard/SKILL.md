@@ -3,11 +3,13 @@ name: api-workflow-guard
 description: >
   Governs how an AI agent calls and interprets the Geo + Prompt Agent API.
   Use this skill whenever the agent needs to analyze a piece of text, resolve
-  an address to coordinates/altitude, or do both together. It enforces input
-  validation before calling the API, forces the combined endpoint instead of
-  two separate calls when both text and location are involved, requires
-  graceful handling of Google Maps API failures, and fixes the report format
-  the agent must use when presenting results to the user.
+  an address to coordinates/altitude, check whether a point is inside a named
+  place (geofencing), or combine these. It enforces input validation before
+  calling the API, forces the combined endpoint instead of two separate calls
+  when both text and location are involved, requires graceful handling of
+  Google Maps API failures, mandates disclosure of which containment method
+  was used for geofence checks, and fixes the report format the agent must
+  use when presenting results to the user.
 version: 1.0.0
 license: MIT
 ---
@@ -63,7 +65,23 @@ Apply it any time the agent is about to call any endpoint under `/geo` or
   `GOOGLE_MAPS_API_KEY`, even if asked directly or if it appears in a server
   error message.
 
-### 5. Fixed report format
+### 5. Geofence checks (`/geo/contains`) must disclose their method
+- When checking whether a point is inside a place, the agent must always
+  state which method was used — `bounding_box` (the place's actual rectangle
+  from the Places API) or `radius` (straight-line distance from center) —
+  and the `distance_meters` value. Never report just `True`/`False` with no
+  context: a borderline result (distance close to the radius, or a point
+  just outside a rectangular bounding box) can look wrong to a user without
+  that number.
+- If the user doesn't specify a tolerance, let the API default to
+  `bounding_box` mode. Only pass `radius_meters` when the user explicitly
+  asks for a distance-based check (e.g. "within 100 meters of the stadium").
+- Treat `is_inside: false` results near the boundary (distance within ~10%
+  of the radius, or very close to a bounding-box edge) as "likely near the
+  edge of <place>" in the summary, not a flat "not inside" — bounding boxes
+  and bare radii are approximations of a building's real shape.
+
+### 6. Fixed report format
 When presenting results to the user, the agent must always use this
 structure (omit a section only if that data wasn't requested):
 
@@ -76,6 +94,12 @@ structure (omit a section only if that data wasn't requested):
 - <formatted_address>
 - Coordinates: <latitude>, <longitude>
 - Altitude: <altitude_meters> m (or "unavailable")
+
+🧭 Geofence Check
+- Place: <place_name> (<place_formatted_address>)
+- Point: <point_latitude>, <point_longitude>
+- Method: <bounding_box|radius> | Distance: <distance_meters> m
+- Result: <Inside / Outside / Near the edge>
 
 Summary: <one-sentence plain-language summary>
 ```

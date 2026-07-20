@@ -30,6 +30,47 @@ class GeoLookupResponse(BaseModel):
     )
 
 
+class PointModel(BaseModel):
+    latitude: float = Field(..., ge=-90, le=90)
+    longitude: float = Field(..., ge=-180, le=180)
+
+
+class PlaceContainsRequest(BaseModel):
+    place: str = Field(
+        ...,
+        min_length=2,
+        description="Name or address of the place, e.g. 'Multiplaza Mall, San Salvador'.",
+        examples=["Multiplaza Mall, San Salvador"],
+    )
+    point: PointModel = Field(
+        ..., description="The location to check, e.g. a person's or vehicle's current GPS fix."
+    )
+    radius_meters: Optional[float] = Field(
+        None,
+        gt=0,
+        description=(
+            "If provided, overrides the default check: instead of using the place's "
+            "bounding box, 'inside' means within this straight-line distance (meters) "
+            "of the place's center point."
+        ),
+    )
+
+
+class PlaceContainsResponse(BaseModel):
+    place_name: str
+    place_formatted_address: str
+    place_latitude: float
+    place_longitude: float
+    point_latitude: float
+    point_longitude: float
+    distance_meters: float = Field(..., description="Straight-line distance from point to place center.")
+    method: str = Field(..., description="'bounding_box' or 'radius' — which check was used.")
+    radius_meters: Optional[float] = Field(
+        None, description="The radius actually used, if method is 'radius'."
+    )
+    is_inside: bool
+
+
 # ---------- Prompt ----------
 
 class PromptAnalyzeRequest(BaseModel):

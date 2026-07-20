@@ -14,6 +14,11 @@ standards-compliant Agent Skill.
   `no_punctuation`, `repetitive`, etc.).
 - **`POST /geo/lookup`** — resolves a human address to latitude, longitude,
   and altitude, using the Google Maps Geocoding API + Elevation API.
+- **`POST /geo/contains`** — geofence check: given a place (name/address, e.g.
+  a mall or stadium) and a point (lat/lng, e.g. a person's or vehicle's GPS
+  fix), returns whether the point is inside the place. Uses the Places API
+  to get the place's bounding box by default; pass `radius_meters` to switch
+  to a straight-line distance check instead.
 - **`POST /prompt/geo-enrich`** — does both in a single call, returning a
   combined report. This is the endpoint the agent skill tells the agent to
   prefer whenever a request involves both text and a location.
@@ -74,8 +79,8 @@ tested independently of the web layer.
    cp .env.example .env
    ```
    Edit `.env` and paste your existing Google Maps API key (the one from
-   your AppScript project — just make sure both the **Geocoding API** and
-   the **Elevation API** are enabled for it in Google Cloud Console).
+   your AppScript project — just make sure the **Geocoding API**, **Elevation
+   API**, and **Places API** are all enabled for it in Google Cloud Console).
 
 5. **Run the server**
    ```bash
@@ -88,6 +93,13 @@ tested independently of the web layer.
    curl -X POST http://127.0.0.1:8000/prompt/geo-enrich \
      -H "Content-Type: application/json" \
      -d '{"text": "Our product helps teams ship faster.", "address": "San Salvador, El Salvador"}'
+   ```
+
+   Geofence check (is this GPS point inside a named place?):
+   ```bash
+   curl -X POST http://127.0.0.1:8000/geo/contains \
+     -H "Content-Type: application/json" \
+     -d '{"place": "Multiplaza Mall, San Salvador", "point": {"latitude": 13.6929, "longitude": -89.2182}}'
    ```
 
 ## The Agent Skill
